@@ -6,8 +6,6 @@
 
 An **Electron** desktop application to browse **Infor M3** REST APIs (MI programs, transactions, input/output fields), generate Markdown documentation, and test transactions — supporting both **On-Premise ISO** and **Infor CloudSuite (ION API)**.
 
-> The legacy PHP web version (`api.php`, `M3Client.php`, `index.html`, `config.example.php`) is kept intact in the repository root.
-
 ---
 
 ## Features
@@ -86,7 +84,7 @@ Click **Test** to verify connectivity (`MRS001MI/LstPrograms`), then **Save & ac
 
 ## Building for Windows
 
-Packaging bundles only `electron/`, `shared/`, `renderer/`, `assets/`, and `package.json` into `app.asar` (no `.php`, `config.php`, or `.ionapi` files are ever packaged).
+Packaging bundles only `electron/`, `shared/`, `renderer/`, `assets/`, and `package.json` into `app.asar` (no `.ionapi` or local config files are ever packaged).
 
 ```bash
 # Build the Windows Setup installer (NSIS, per-user, no admin rights required)

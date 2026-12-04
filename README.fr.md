@@ -6,8 +6,6 @@
 
 Application desktop **Electron** permettant d'explorer les API REST **Infor M3** (programmes MI, transactions, champs d'entrée/sortie), de générer automatiquement leur documentation Markdown et de tester des transactions — aussi bien en **ISO (On-Premise)** qu'en **CloudSuite (ION API)**.
 
-> Les fichiers de la version Web PHP d'origine (`api.php`, `M3Client.php`, `index.html`, `config.example.php`) sont conservés tels quels à la racine du dépôt.
-
 ---
 
 ## Fonctionnalités
@@ -90,7 +88,7 @@ Le menu **Connexion** liste également tous les profils enregistrés pour bascul
 
 ## Build et packaging Windows
 
-Le packaging n'embarque que les fichiers strictement nécessaires (`electron/`, `shared/`, `renderer/`, `assets/`, `package.json`). Aucun fichier `.php`, `config.php` ou `.ionapi` n'est inclus dans l'archive finale `app.asar`.
+Le packaging n'embarque que les fichiers strictement nécessaires (`electron/`, `shared/`, `renderer/`, `assets/`, `package.json`). Aucun fichier `.ionapi` ni fichier de configuration local n'est inclus dans l'archive finale `app.asar`.
 
 ```bash
 # Construire l'installateur Windows Setup .exe (NSIS, sans droits admin)
