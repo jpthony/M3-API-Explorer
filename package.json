@@ -1,0 +1,78 @@
+{
+  "name": "m3-api-explorer",
+  "version": "1.0.0",
+  "description": "Electron desktop app to explore Infor M3 REST APIs (On-Premise ISO & CloudSuite ION API)",
+  "author": "jpthony",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jpthony/M3-API-Explorer.git"
+  },
+  "homepage": "https://github.com/jpthony/M3-API-Explorer#readme",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "icon": "node scripts/generate-icon.js",
+    "pack": "electron-builder --win --dir",
+    "build:win": "node scripts/build-installer.js",
+    "build:win:installer": "node scripts/build-installer.js",
+    "build:win:zip": "electron-builder --win zip",
+    "build:win:nsis": "electron-builder --win nsis",
+    "build:win:portable": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.m3apiexplorer.desktop",
+    "productName": "M3 API Explorer",
+    "beforeBuild": "scripts/before-build.js",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "shared/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "language": "1036",
+      "artifactName": "M3-API-Explorer-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "M3-API-Explorer-Portable-${version}.${ext}"
+    }
+  },
+  "keywords": [
+    "infor",
+    "m3",
+    "ionapi",
+    "electron",
+    "api-explorer"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
+  }
+}

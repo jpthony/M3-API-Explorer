@@ -1,0 +1,4 @@
+config.php
+*.ionapi
+node_modules/
+dist/
