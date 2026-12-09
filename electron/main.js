@@ -1,5 +1,6 @@
 'use strict';
 
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, safeStorage, shell } = require('electron');
@@ -11,10 +12,17 @@ const {
   parseIonapi,
   validateIdentifier,
 } = require('./m3Client');
+const {
+  checkForUpdates,
+  downloadUpdate,
+  isAllowedDownloadUrl,
+} = require('./updater');
 const { t, LINKS } = require('../shared/i18n');
 
 let mainWindow = null;
 let configStore = null;
+let cachedUpdate = null;
+let activeDownloadCtrl = null;
 
 process.on('uncaughtException', (err) => {
   try {
@@ -51,6 +59,24 @@ function sendToRenderer(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+function canAutoInstallUpdate(asset) {
+  if (process.platform !== 'win32' || !asset) return false;
+  if (!app.isPackaged) return false;
+  return fs.existsSync(path.join(path.dirname(process.execPath), 'Uninstall.exe'));
+}
+
+async function performUpdateCheck(timeoutMs = 8000) {
+  const info = await checkForUpdates({
+    currentVersion: app.getVersion(),
+    timeoutMs,
+  });
+  cachedUpdate = info;
+  return {
+    ...info,
+    canAutoInstall: canAutoInstallUpdate(info.asset),
+  };
 }
 
 async function pickAndParseIonapi(parentWindow) {
@@ -251,6 +277,11 @@ function buildAppMenu() {
       label: tr('menuHelp'),
       submenu: [
         {
+          label: tr('menuCheckUpdates'),
+          click: () => sendToRenderer('menu:check-updates', {}),
+        },
+        { type: 'separator' },
+        {
           label: tr('menuBuyMeACoffee'),
           click: () => shell.openExternal(LINKS.buyMeACoffee),
         },
@@ -441,6 +472,92 @@ function registerIpcHandlers() {
     const cleanParams = params && typeof params === 'object' && !Array.isArray(params) ? params : {};
     return runM3(endpoint, cleanParams);
   });
+
+  ipcMain.handle('update:check', async () => {
+    try {
+      const info = await performUpdateCheck(10000);
+      return { success: true, ...info };
+    } catch (err) {
+      return { success: false, currentVersion: app.getVersion(), error: err.message };
+    }
+  });
+
+  ipcMain.handle('update:download-install', async () => {
+    if (!cachedUpdate || !cachedUpdate.updateAvailable || !cachedUpdate.asset) {
+      return { success: false, error: tr('updNoAsset') };
+    }
+    if (!canAutoInstallUpdate(cachedUpdate.asset)) {
+      return { success: false, error: tr('updPortableHint') };
+    }
+    if (activeDownloadCtrl) {
+      return { success: false, error: tr('updAlreadyDownloading') };
+    }
+
+    activeDownloadCtrl = new AbortController();
+    const ctrl = activeDownloadCtrl;
+    try {
+      sendToRenderer('update:progress', {
+        stage: 'downloading',
+        percent: 0,
+        receivedBytes: 0,
+        totalBytes: cachedUpdate.asset.size || 0,
+      });
+
+      const res = await downloadUpdate(cachedUpdate.asset, {
+        signal: ctrl.signal,
+        userAgent: `M3-API-Explorer/${app.getVersion()}`,
+        onProgress: (p) => {
+          sendToRenderer('update:progress', { stage: 'downloading', ...p });
+        },
+      });
+
+      sendToRenderer('update:progress', {
+        stage: 'launching',
+        percent: 100,
+        receivedBytes: res.size,
+        totalBytes: res.size,
+      });
+
+      const child = spawn(res.filePath, [], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+
+      setTimeout(() => {
+        app.quit();
+      }, 400);
+
+      return { success: true, launched: true };
+    } catch (err) {
+      if (err.code === 'ABORTED') {
+        return { success: false, canceled: true };
+      }
+      return { success: false, error: err.message };
+    } finally {
+      if (activeDownloadCtrl === ctrl) {
+        activeDownloadCtrl = null;
+      }
+    }
+  });
+
+  ipcMain.handle('update:cancel', () => {
+    if (activeDownloadCtrl) {
+      activeDownloadCtrl.abort();
+      activeDownloadCtrl = null;
+      return { success: true, canceled: true };
+    }
+    return { success: true, canceled: false };
+  });
+
+  ipcMain.handle('update:open-release', async () => {
+    const url = cachedUpdate?.releaseUrl || `${LINKS.github}/releases`;
+    if (!isAllowedDownloadUrl(url, false)) {
+      return { success: false };
+    }
+    await shell.openExternal(url);
+    return { success: true };
+  });
 }
 
 function createWindow() {
@@ -521,6 +638,19 @@ function createWindow() {
         }
         app.quit();
       }, 400);
+    });
+  } else {
+    mainWindow.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        try {
+          const info = await performUpdateCheck(5000);
+          if (info.updateAvailable) {
+            sendToRenderer('update:available', info);
+          }
+        } catch {
+          // Silent failure on startup (offline / corporate proxy)
+        }
+      }, 2500);
     });
   }
 }

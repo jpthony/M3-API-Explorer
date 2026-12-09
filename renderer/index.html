@@ -189,6 +189,26 @@ details[open] summary { border-bottom: 1px solid var(--border); }
 }
 .show-more-wrap { text-align: center; margin-top: 10px; }
 
+/* Update pill & dialog */
+.update-btn {
+    background: var(--success-soft); color: var(--success); border-color: transparent;
+    font-weight: 700; font-size: .82rem; padding: 6px 12px; border-radius: 999px;
+}
+.update-btn:hover { filter: brightness(0.95); background: var(--success-soft); border-color: var(--success); }
+dialog#update-dlg { width: min(560px, calc(100vw - 32px)); }
+.upd-versions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: .95rem; }
+.upd-versions .ver-pill { font-family: var(--mono); font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); font-size: .84rem; }
+.upd-versions .ver-pill.new { background: var(--success-soft); color: var(--success); }
+.upd-notes {
+    margin: 6px 0 0; padding: 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface-2); font: .84rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-word;
+    max-height: 220px; overflow: auto;
+}
+.upd-progress { margin-top: 14px; }
+.upd-progress-bar { width: 100%; height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+.upd-progress-fill { height: 100%; width: 0%; background: var(--primary); transition: width .12s linear; }
+.upd-progress-meta { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+
 /* Config Modal — Multi-profiles */
 .cfg-layout { display: grid; grid-template-columns: 230px 1fr; min-height: 430px; overflow: hidden; flex: 1; }
 .cfg-sidebar { border-right: 1px solid var(--border); background: var(--surface-2); display: flex; flex-direction: column; min-height: 0; }
@@ -315,6 +335,10 @@ details[open] summary { border-bottom: 1px solid var(--border); }
             <p class="sub" data-i18n="subtitle"></p>
         </div>
         <div class="topbar-actions">
+            <button type="button" class="update-btn hidden" id="btn-update">
+                <svg class="i" style="width:15px;height:15px"><use href="#i-down"/></svg>
+                <span id="btn-update-label"></span>
+            </button>
             <select id="profile-switcher" class="profile-select hidden" data-i18n-title="switchEnvTitle"></select>
             <button type="button" id="btn-config" data-i18n-title="btnConnectionsTitle">
                 <svg class="i"><use href="#i-sliders"/></svg><span data-i18n="btnConnections"></span>
@@ -581,6 +605,22 @@ details[open] summary { border-bottom: 1px solid var(--border); }
     </div>
 </dialog>
 
+<!-- Update Modal -->
+<dialog id="update-dlg" aria-labelledby="upd-title">
+    <div class="dlg-h">
+        <svg class="i" style="color:var(--success)"><use href="#i-down"/></svg>
+        <h2 id="upd-title" data-i18n="updTitle"></h2>
+        <button type="button" class="icon" id="upd-close-x"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-b" id="upd-body"></div>
+    <div class="dlg-f">
+        <span class="status" id="upd-status" aria-live="polite"></span>
+        <button type="button" class="hidden" id="upd-open-gh" data-i18n="updOpenGitHub"></button>
+        <button type="button" id="upd-close" data-i18n="updClose"></button>
+        <button type="button" class="primary hidden" id="upd-action"></button>
+    </div>
+</dialog>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="../shared/i18n.js"></script>
@@ -611,6 +651,10 @@ details[open] summary { border-bottom: 1px solid var(--border); }
     let pendingIonapi = null;
     let clearSavedIonapi = false;
     let confirmDeleteTimer = null;
+
+    // Update modal state
+    let updateInfo = null;
+    let updateDownloading = false;
 
     // ── i18n & Helpers ───────────────────────────────────────────────────────
 
@@ -662,6 +706,10 @@ details[open] summary { border-bottom: 1px solid var(--border); }
             const prof = getEditingProfile();
             $('#cfg-iso-pass').placeholder = prof?.iso?.hasPassword ? tr('cfgPassPlaceholderSaved') : tr('cfgPassPlaceholderNew');
             resetDeleteConfirm();
+        }
+        renderUpdateBadge();
+        if ($('#update-dlg').open && updateInfo && !updateDownloading) {
+            renderUpdateDialog(updateInfo);
         }
     }
 
@@ -1521,9 +1569,209 @@ details[open] summary { border-bottom: 1px solid var(--border); }
     });
 
     document.querySelectorAll('dialog').forEach(d => {
+        if (d.id === 'update-dlg') return;
         d.addEventListener('click', e => {
             if (e.target === d || e.target.closest('[data-close]')) d.close();
         });
+    });
+
+    // ── Software Updates ─────────────────────────────────────────────────────
+
+    function formatBytesMb(bytes) {
+        if (!bytes || bytes <= 0) return '';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function renderUpdateBadge() {
+        const btn = $('#btn-update');
+        if (updateInfo?.updateAvailable && updateInfo.latestVersion) {
+            $('#btn-update-label').textContent = tr('updBadgeText', { version: updateInfo.latestVersion });
+            const title = tr('updBadgeTitle', { version: updateInfo.latestVersion });
+            btn.title = title;
+            btn.setAttribute('aria-label', title);
+            show(btn, true);
+        } else {
+            show(btn, false);
+        }
+    }
+
+    function renderUpdateDialog(info) {
+        const body = $('#upd-body');
+        const status = $('#upd-status');
+        const btnGh = $('#upd-open-gh');
+        const btnClose = $('#upd-close');
+        const btnAct = $('#upd-action');
+
+        status.innerHTML = '';
+        btnClose.textContent = tr('updClose');
+        btnAct.disabled = false;
+
+        if (!info.success) {
+            body.innerHTML = `<div class="alert err">${esc(tr('updError', { error: info.error || tr('testUnknownError') }))}</div>`;
+            show(btnGh, false);
+            btnAct.innerHTML = `${icon('refresh')}<span>${esc(tr('updRetry'))}</span>`;
+            btnAct.dataset.mode = 'retry';
+            show(btnAct, true);
+            return;
+        }
+
+        if (!info.updateAvailable) {
+            body.innerHTML = `<div class="alert" style="display:flex;align-items:center;gap:10px">
+                ${icon('check', 'ok')}<span>${esc(tr('updUpToDate', { version: info.currentVersion }))}</span>
+            </div>`;
+            show(btnGh, false);
+            show(btnAct, false);
+            return;
+        }
+
+        const sizeText = info.asset?.size ? `<span class="badge">${esc(formatBytesMb(info.asset.size))}</span>` : '';
+        const notesText = info.notes || tr('updNoNotes');
+        const portableNote = !info.canAutoInstall
+            ? `<div class="alert" style="margin-top:12px;font-size:.84rem">${esc(tr('updPortableHint'))}</div>`
+            : '';
+
+        body.innerHTML = `
+            <div class="upd-versions">
+                <strong>${esc(tr('updAvailable'))}</strong>
+                <span class="ver-pill">v${esc(info.currentVersion)}</span>
+                <span class="muted">→</span>
+                <span class="ver-pill new">v${esc(info.latestVersion)}</span>
+                ${sizeText}
+            </div>
+            <div style="font-size:.82rem;font-weight:600;color:var(--muted)">${esc(tr('updNotesHeading'))}</div>
+            <pre class="upd-notes">${esc(notesText)}</pre>
+            ${portableNote}
+            <div class="upd-progress hidden" id="upd-progress-wrap">
+                <div class="upd-progress-bar"><div class="upd-progress-fill" id="upd-progress-fill"></div></div>
+                <div class="upd-progress-meta">
+                    <span id="upd-progress-label"></span>
+                    <span id="upd-progress-pct"></span>
+                </div>
+            </div>`;
+
+        if (info.canAutoInstall) {
+            show(btnGh, true);
+            btnAct.innerHTML = `${icon('down')}<span>${esc(tr('updDownloadInstall'))}</span>`;
+            btnAct.dataset.mode = 'install';
+            show(btnAct, true);
+        } else {
+            show(btnGh, false);
+            btnAct.innerHTML = `${icon('down')}<span>${esc(tr('updOpenGitHub'))}</span>`;
+            btnAct.dataset.mode = 'open-gh';
+            show(btnAct, true);
+        }
+    }
+
+    async function runManualUpdateCheck() {
+        const dlg = $('#update-dlg');
+        if (!dlg.open) dlg.showModal();
+        $('#upd-body').innerHTML = loading(tr('updChecking'));
+        $('#upd-status').innerHTML = '';
+        show($('#upd-open-gh'), false);
+        show($('#upd-action'), false);
+        $('#upd-close').textContent = tr('updClose');
+
+        const res = await bridge.checkForUpdates();
+        if (res?.success) {
+            updateInfo = res;
+            renderUpdateBadge();
+        }
+        renderUpdateDialog(res || { success: false, error: tr('testUnknownError') });
+    }
+
+    async function closeUpdateDialog() {
+        if (updateDownloading) {
+            await bridge.cancelUpdateDownload();
+            updateDownloading = false;
+        }
+        $('#update-dlg').close();
+    }
+
+    $('#btn-update').addEventListener('click', () => {
+        if (updateInfo?.updateAvailable) {
+            renderUpdateDialog(updateInfo);
+            if (!$('#update-dlg').open) $('#update-dlg').showModal();
+        } else {
+            runManualUpdateCheck();
+        }
+    });
+
+    $('#upd-close').addEventListener('click', closeUpdateDialog);
+    $('#upd-close-x').addEventListener('click', closeUpdateDialog);
+    $('#update-dlg').addEventListener('click', e => {
+        if (e.target === $('#update-dlg')) closeUpdateDialog();
+    });
+    $('#update-dlg').addEventListener('cancel', e => {
+        if (updateDownloading) {
+            e.preventDefault();
+            closeUpdateDialog();
+        }
+    });
+
+    $('#upd-open-gh').addEventListener('click', () => bridge.openReleasePage());
+
+    $('#upd-action').addEventListener('click', async () => {
+        const btnAct = $('#upd-action');
+        const mode = btnAct.dataset.mode;
+        if (mode === 'retry') {
+            runManualUpdateCheck();
+            return;
+        }
+        if (mode === 'open-gh') {
+            await bridge.openReleasePage();
+            return;
+        }
+        if (mode !== 'install' || updateDownloading) return;
+
+        updateDownloading = true;
+        btnAct.disabled = true;
+        $('#upd-close').textContent = tr('updCancel');
+        const progWrap = $('#upd-progress-wrap');
+        if (progWrap) show(progWrap, true);
+        $('#upd-status').innerHTML = `${icon('load', 'spin')} ${esc(tr('updDownloading'))}`;
+
+        const res = await bridge.downloadAndInstallUpdate();
+        updateDownloading = false;
+
+        if (res?.canceled) {
+            btnAct.disabled = false;
+            $('#upd-close').textContent = tr('updClose');
+            $('#upd-status').innerHTML = `<span class="muted">${esc(tr('updCanceled'))}</span>`;
+            return;
+        }
+        if (!res?.success) {
+            btnAct.disabled = false;
+            $('#upd-close').textContent = tr('updClose');
+            $('#upd-status').innerHTML = `<span class="ko">${icon('alert')} ${esc(tr('updDownloadError', { error: res?.error || tr('testUnknownError') }))}</span>`;
+            return;
+        }
+        $('#upd-status').innerHTML = `<span class="ok">${icon('check')} ${esc(tr('updLaunching'))}</span>`;
+    });
+
+    bridge.onUpdateAvailable(info => {
+        updateInfo = { success: true, ...info };
+        renderUpdateBadge();
+    });
+
+    bridge.onCheckUpdates(() => runManualUpdateCheck());
+
+    bridge.onUpdateProgress(p => {
+        const fill = $('#upd-progress-fill');
+        const lbl = $('#upd-progress-label');
+        const pct = $('#upd-progress-pct');
+        if (!fill || !lbl || !pct) return;
+        if (p.stage === 'launching') {
+            fill.style.width = '100%';
+            lbl.textContent = tr('updLaunching');
+            pct.textContent = '100%';
+            return;
+        }
+        const pctVal = typeof p.percent === 'number' ? p.percent : 0;
+        fill.style.width = `${pctVal}%`;
+        lbl.textContent = p.totalBytes
+            ? `${formatBytesMb(p.receivedBytes)} / ${formatBytesMb(p.totalBytes)}`
+            : formatBytesMb(p.receivedBytes);
+        pct.textContent = typeof p.percent === 'number' ? `${pctVal}%` : '';
     });
 
     function toggleTheme() {

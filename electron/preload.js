@@ -27,6 +27,11 @@ contextBridge.exposeInMainWorld('m3Api', {
   executeTransaction: (minm, trnm, params, options) =>
     ipcRenderer.invoke('m3:execute', { minm, trnm, params, options }),
 
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadAndInstallUpdate: () => ipcRenderer.invoke('update:download-install'),
+  cancelUpdateDownload: () => ipcRenderer.invoke('update:cancel'),
+  openReleasePage: () => ipcRenderer.invoke('update:open-release'),
+
   onOpenConfig: (cb) => subscribe('menu:open-config', cb),
   onImportIonapi: (cb) => subscribe('menu:import-ionapi', cb),
   onReloadPrograms: (cb) => subscribe('menu:reload-programs', cb),
@@ -34,4 +39,7 @@ contextBridge.exposeInMainWorld('m3Api', {
   onTestConnection: (cb) => subscribe('menu:test-connection', cb),
   onConfigChanged: (cb) => subscribe('config:changed', cb),
   onLanguageChanged: (cb) => subscribe('config:language-changed', cb),
+  onUpdateAvailable: (cb) => subscribe('update:available', cb),
+  onUpdateProgress: (cb) => subscribe('update:progress', cb),
+  onCheckUpdates: (cb) => subscribe('menu:check-updates', cb),
 });

@@ -1,6 +1,6 @@
 {
   "name": "m3-api-explorer",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Electron desktop app to explore Infor M3 REST APIs (On-Premise ISO & CloudSuite ION API)",
   "author": "jpthony",
   "repository": {

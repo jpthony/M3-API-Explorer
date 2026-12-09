@@ -25,6 +25,7 @@ An **Electron** desktop application to browse **Infor M3** REST APIs (MI program
   - Export transaction documentation as **Markdown** (`.md`).
   - Interactive transaction runner with structured record output, configurable `maxrecs` limit (including `maxrecs=0`) and **CSV export** for list transactions.
 - **Light & Dark Theme** synced with OS preference or toggled manually (`Ctrl+Shift+T`).
+- **Built-in Updates**: silent startup check and **Help → Check for updates…** against GitHub Releases, with SHA-256 verification and 1-click installer launch.
 
 ---
 

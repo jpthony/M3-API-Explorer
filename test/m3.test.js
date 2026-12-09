@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -16,6 +17,15 @@ const {
   normalizeMaxRecs,
   buildExecuteEndpoint,
 } = require('../electron/m3Client');
+const {
+  parseSemver,
+  compareSemver,
+  isNewerVersion,
+  selectInstallerAsset,
+  isAllowedDownloadUrl,
+  checkForUpdates,
+  downloadUpdate,
+} = require('../electron/updater');
 const { ConfigStore } = require('../electron/configStore');
 const { DICT, t, normalizeLang } = require('../shared/i18n');
 const { escapeCsvCell, recordsToCsv } = require('../shared/csv');
@@ -420,4 +430,128 @@ test('recordsToCsv serializes list records with proper escaping, BOM, and column
     csvEn,
     'ORNO,CUNO,NOTE,EXTRA\r\n10001,CUST;1,"He said ""OK""",\r\n10002,CUST2,,"A, B"\r\n'
   );
+});
+
+test('updater semver comparison, asset selection, and URL allowlist work properly', () => {
+  assert.equal(parseSemver('v1.2.3').normalized, '1.2.3');
+  assert.equal(parseSemver('invalid'), null);
+  assert.equal(isNewerVersion('v1.0.2', '1.0.1'), true);
+  assert.equal(isNewerVersion('1.1.0', '1.0.9'), true);
+  assert.equal(isNewerVersion('2.0.0', '1.9.9'), true);
+  assert.equal(isNewerVersion('1.0.1', '1.0.1'), false);
+  assert.equal(isNewerVersion('1.0.0', '1.0.1'), false);
+  assert.equal(compareSemver('1.0.2', '1.0.2-beta.1') > 0, true);
+
+  const sha = 'a'.repeat(64);
+  const picked = selectInstallerAsset([
+    { name: 'M3 API Explorer-1.0.2-win.zip', browser_download_url: 'https://github.com/a/b.zip', size: 100 },
+    {
+      name: 'M3-API-Explorer-Setup-1.0.2.exe',
+      browser_download_url: 'https://github.com/a/setup.exe',
+      size: 200,
+      digest: `sha256:${sha}`,
+    },
+  ]);
+  assert.equal(picked.name, 'M3-API-Explorer-Setup-1.0.2.exe');
+  assert.equal(picked.sha256, sha);
+  assert.equal(picked.size, 200);
+
+  assert.equal(isAllowedDownloadUrl('https://github.com/jpthony/M3-API-Explorer/releases/download/v1.0.2/setup.exe'), true);
+  assert.equal(isAllowedDownloadUrl('https://objects.githubusercontent.com/file.exe'), true);
+  assert.equal(isAllowedDownloadUrl('https://evil.example.com/setup.exe'), false);
+  assert.equal(isAllowedDownloadUrl('http://github.com/setup.exe'), false);
+});
+
+test('checkForUpdates and downloadUpdate handle redirects, progress, SHA-256 verification, and mismatch cleanup', async () => {
+  const payload = Buffer.from('FAKE-NSIS-INSTALLER-PAYLOAD-1234567890');
+  const validSha = crypto.createHash('sha256').update(payload).digest('hex');
+
+  const { server, baseUrl } = await startMockServer((req, res) => {
+    if (req.url === '/repos/test/repo/releases/latest') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          tag_name: 'v1.2.0',
+          name: 'M3 API Explorer v1.2.0',
+          body: '- New feature\n- Bug fix',
+          html_url: 'https://github.com/test/repo/releases/tag/v1.2.0',
+          published_at: '2026-12-09T10:00:00Z',
+          draft: false,
+          prerelease: false,
+          assets: [
+            {
+              name: 'M3-API-Explorer-Setup-1.2.0.exe',
+              browser_download_url: `${baseUrl}/download/redirect`,
+              size: payload.length,
+              digest: `sha256:${validSha}`,
+            },
+          ],
+        })
+      );
+      return;
+    }
+
+    if (req.url === '/download/redirect') {
+      res.writeHead(302, { Location: `${baseUrl}/download/binary` });
+      res.end();
+      return;
+    }
+
+    if (req.url === '/download/binary') {
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(payload.length),
+      });
+      res.end(payload);
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3exp-upd-'));
+  try {
+    const newer = await checkForUpdates({
+      currentVersion: '1.0.1',
+      repo: 'test/repo',
+      apiBaseUrl: baseUrl,
+    });
+    assert.equal(newer.updateAvailable, true);
+    assert.equal(newer.latestVersion, '1.2.0');
+    assert.equal(newer.asset.sha256, validSha);
+
+    const same = await checkForUpdates({
+      currentVersion: '1.2.0',
+      repo: 'test/repo',
+      apiBaseUrl: baseUrl,
+    });
+    assert.equal(same.updateAvailable, false);
+
+    // Download with valid SHA-256 + redirect + progress
+    const progressEvents = [];
+    const dl = await downloadUpdate(newer.asset, {
+      destDir: tmpDir,
+      allowInsecureHttp: true,
+      onProgress: (p) => progressEvents.push(p),
+    });
+    assert.equal(dl.sha256, validSha);
+    assert.equal(dl.size, payload.length);
+    assert.equal(fs.existsSync(dl.filePath), true);
+    assert.ok(progressEvents.length >= 1);
+    assert.equal(progressEvents[progressEvents.length - 1].percent, 100);
+
+    // Download with wrong SHA-256 -> rejects and cleans up temp file
+    const badAsset = { ...newer.asset, sha256: '0'.repeat(64) };
+    const beforeFiles = new Set(fs.readdirSync(tmpDir));
+    await assert.rejects(
+      () => downloadUpdate(badAsset, { destDir: tmpDir, allowInsecureHttp: true }),
+      /SHA-256 checksum mismatch/
+    );
+    const afterFiles = fs.readdirSync(tmpDir);
+    assert.equal(afterFiles.length, beforeFiles.size, 'Corrupted download file must be removed');
+  } finally {
+    await stopServer(server);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

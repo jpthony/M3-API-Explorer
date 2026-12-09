@@ -25,6 +25,7 @@ Application desktop **Electron** permettant d'explorer les API REST **Infor M3**
   - Export de documentation **Markdown** (`.md`) prête à partager.
   - Exécution interactive des transactions avec affichage structuré, choix de la limite `maxrecs` (dont `maxrecs=0`) et **export CSV** pour les transactions de type liste.
 - **Thème clair / sombre** synchronisé avec le système ou basculable manuellement (`Ctrl+Shift+T`).
+- **Mises à jour intégrées** : vérification silencieuse au démarrage et via **Aide → Rechercher des mises à jour…** depuis GitHub Releases, avec vérification SHA-256 et lancement en 1 clic de l'installateur.
 
 ---
 
