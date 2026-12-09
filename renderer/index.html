@@ -180,6 +180,14 @@ details { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6p
 summary { cursor: pointer; padding: 8px 12px; font-weight: 600; font-size: .86rem; background: var(--surface-2); }
 details[open] summary { border-bottom: 1px solid var(--border); }
 .ok { color: var(--success); } .ko { color: var(--danger); } .warn { color: var(--warn); }
+.result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0 8px; flex-wrap: wrap; }
+.result-head h3 { font-size: .95rem; margin: 0; }
+.maxrecs-ctl { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; color: var(--muted); }
+.maxrecs-ctl select {
+    font: inherit; font-size: .84rem; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; min-height: 36px; cursor: pointer;
+}
+.show-more-wrap { text-align: center; margin-top: 10px; }
 
 /* Config Modal — Multi-profiles */
 .cfg-layout { display: grid; grid-template-columns: 230px 1fr; min-height: 430px; overflow: hidden; flex: 1; }
@@ -546,12 +554,28 @@ details[open] summary { border-bottom: 1px solid var(--border); }
     <form class="dlg-b" id="test-form" method="dialog">
         <div id="test-fields"></div>
         <div id="test-result-wrap" class="hidden">
-            <h3 style="font-size:.95rem;margin:20px 0 8px" data-i18n="testResultHeading"></h3>
+            <div class="result-head">
+                <h3 data-i18n="testResultHeading"></h3>
+                <button type="button" class="sm hidden" id="test-export-csv">
+                    <svg class="i" style="width:14px;height:14px"><use href="#i-down"/></svg>
+                    <span data-i18n="testExportCsv"></span>
+                </button>
+            </div>
             <div id="test-result"></div>
         </div>
     </form>
     <div class="dlg-f">
         <span class="status" id="test-status" aria-live="polite"></span>
+        <label class="maxrecs-ctl hidden" id="test-maxrecs-wrap" for="test-maxrecs">
+            <span data-i18n="testMaxRecsLabel"></span>
+            <select id="test-maxrecs" data-i18n-title="testMaxRecsTitle">
+                <option value="" data-i18n="testMaxRecsDefault"></option>
+                <option value="500">500</option>
+                <option value="1000">1 000</option>
+                <option value="5000">5 000</option>
+                <option value="0" data-i18n="testMaxRecsUnlimited"></option>
+            </select>
+        </label>
         <button type="button" data-close data-i18n="testClose"></button>
         <button id="test-run" class="primary" type="submit" form="test-form"><svg class="i"><use href="#i-play"/></svg><span data-i18n="testRun"></span></button>
     </div>
@@ -560,12 +584,14 @@ details[open] summary { border-bottom: 1px solid var(--border); }
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="../shared/i18n.js"></script>
+<script src="../shared/csv.js"></script>
 <script>
 (() => {
     'use strict';
 
     const bridge = window.m3Api;
     const i18n = window.M3_I18N;
+    const csvUtil = window.M3_CSV;
     const $ = s => document.querySelector(s);
 
     let curLang = 'en';
@@ -593,6 +619,7 @@ details[open] summary { border-bottom: 1px solid var(--border); }
     const icon = (id, cls = '') => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>`;
     const loading = txt => `<div class="empty">${icon('load', 'spin')} ${txt || tr('loading')}</div>`;
     const trnDesc = t => t.TRDS || t.TX40 || '';
+    const isMultiTrn = t => String(t?.SIMU || '').trim().toUpperCase() === 'M';
     const fName = f => f.FLNM || f.FILD || '';
     const fDesc = f => f.TX40 || f.FLDS || '';
     const isMand = f => f.MAND === '1' || f.MAND === 'M';
@@ -914,7 +941,7 @@ details[open] summary { border-bottom: 1px solid var(--border); }
         if (!t) return;
         const act = e.target.closest('[data-act]')?.dataset.act;
         if (act === 'doc') openDoc(t.TRNM, trnDesc(t));
-        else if (act === 'test') openTest(t.TRNM, trnDesc(t));
+        else if (act === 'test') openTest(t);
         else selectTransaction(t.TRNM, trnDesc(t));
     }
     $('#trn-list').addEventListener('click', onTrnRow);
@@ -1047,11 +1074,25 @@ details[open] summary { border-bottom: 1px solid var(--border); }
 
     // ── Test Transaction ─────────────────────────────────────────────────────
 
+    const TEST_PAGE_SIZE = 100;
     let testTrnm = null;
-    async function openTest(trnm, desc) {
+    let testIsMulti = false;
+    let testResultData = [];
+    let testRenderedCount = 0;
+
+    async function openTest(trn) {
+        const trnm = typeof trn === 'string' ? trn : trn.TRNM;
+        const desc = typeof trn === 'string' ? '' : trnDesc(trn);
         testTrnm = trnm;
+        testIsMulti = typeof trn === 'object' && isMultiTrn(trn);
+        testResultData = [];
+        testRenderedCount = 0;
+
         $('#test-title').textContent = selProgram + ' / ' + trnm + (desc ? ' · ' + desc : '');
         show($('#test-result-wrap'), false);
+        show($('#test-export-csv'), false);
+        show($('#test-maxrecs-wrap'), testIsMulti);
+        $('#test-maxrecs').value = '';
         $('#test-status').innerHTML = '';
         $('#test-fields').innerHTML = loading(tr('testLoadingParams'));
         $('#test-dlg').showModal();
@@ -1074,30 +1115,113 @@ details[open] summary { border-bottom: 1px solid var(--border); }
             `<tr><td style="width:120px"><code>${esc(k)}</code></td><td>${esc(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('')}</tbody></table>`;
     }
 
+    function renderTestResultChunk(reset = false) {
+        const container = $('#test-result');
+        if (reset) {
+            container.innerHTML = '';
+            testRenderedCount = 0;
+        }
+        const total = testResultData.length;
+        if (!total) {
+            container.innerHTML = `<div class="alert">${esc(tr('testNoData'))}</div>`;
+            return;
+        }
+        if (total === 1) {
+            container.innerHTML = recordTable(testResultData[0]);
+            testRenderedCount = 1;
+            return;
+        }
+
+        container.querySelector('.show-more-wrap')?.remove();
+        const end = Math.min(testRenderedCount + TEST_PAGE_SIZE, total);
+        const frag = document.createDocumentFragment();
+        for (let i = testRenderedCount; i < end; i++) {
+            const det = document.createElement('details');
+            det.dataset.recIdx = String(i);
+            const sum = document.createElement('summary');
+            sum.textContent = tr('testRecordN', { n: i + 1 });
+            det.appendChild(sum);
+            frag.appendChild(det);
+        }
+        container.appendChild(frag);
+        testRenderedCount = end;
+
+        if (testRenderedCount < total) {
+            const remaining = total - testRenderedCount;
+            const next = Math.min(TEST_PAGE_SIZE, remaining);
+            const wrap = document.createElement('div');
+            wrap.className = 'show-more-wrap';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sm';
+            btn.textContent = tr('testShowMore', { next, shown: testRenderedCount, total });
+            btn.addEventListener('click', () => renderTestResultChunk(false));
+            wrap.appendChild(btn);
+            container.appendChild(wrap);
+        }
+    }
+
+    $('#test-result').addEventListener('toggle', e => {
+        const det = e.target;
+        if (det.tagName !== 'DETAILS' || !det.open || det.dataset.loaded === '1') return;
+        const idx = Number(det.dataset.recIdx);
+        const rec = testResultData[idx];
+        if (!rec) return;
+        det.insertAdjacentHTML('beforeend', recordTable(rec));
+        det.dataset.loaded = '1';
+    }, true);
+
+    $('#test-export-csv').addEventListener('click', () => {
+        if (!testResultData.length) return;
+        const delimiter = curLang === 'fr' ? ';' : ',';
+        const csv = csvUtil.recordsToCsv(testResultData, { delimiter, bom: true });
+        if (!csv) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = `${selProgram}_${testTrnm}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        toast(tr('toastCsvExported', { count: testResultData.length }));
+    });
+
     $('#test-form').addEventListener('submit', async e => {
         e.preventDefault();
         const params = {};
         document.querySelectorAll('#test-fields input').forEach(i => { if (i.value.trim()) params[i.dataset.field] = i.value.trim(); });
 
+        const options = {};
+        if (testIsMulti) {
+            const rawMax = $('#test-maxrecs').value;
+            if (rawMax !== '') options.maxrecs = Number(rawMax);
+        }
+
         const btn = $('#test-run'), status = $('#test-status');
         btn.disabled = true;
         status.innerHTML = icon('load', 'spin') + ' ' + esc(tr('testRunning'));
-        const r = await bridge.executeTransaction(selProgram, testTrnm, params);
+        const r = await bridge.executeTransaction(selProgram, testTrnm, params, options);
         btn.disabled = false;
         show($('#test-result-wrap'));
 
         if (!r.success) {
+            testResultData = [];
+            show($('#test-export-csv'), false);
             status.innerHTML = `<span class="ko">${icon('alert')} ${esc(tr('testErrorLabel'))}</span>`;
             $('#test-result').innerHTML = `<div class="alert err">${esc(r.error || tr('testUnknownError'))}</div>`;
             return;
         }
-        const data = r.data || [];
+        testResultData = r.data || [];
+        const canExportCsv = testIsMulti && testResultData.length > 0;
+        const csvBtn = $('#test-export-csv');
+        show(csvBtn, canExportCsv);
+        if (canExportCsv) {
+            const title = tr('testExportCsvTitle', { count: testResultData.length });
+            csvBtn.title = title;
+            csvBtn.setAttribute('aria-label', title);
+        }
         status.innerHTML = r.message
             ? `<span class="warn">${icon('alert')} ${esc(r.message)}</span>`
-            : `<span class="ok">${icon('check')} ${esc(tr('testOkCount', { count: data.length, plural: data.length > 1 ? 's' : '' }))}</span>`;
-        $('#test-result').innerHTML = !data.length ? `<div class="alert">${esc(tr('testNoData'))}</div>`
-            : data.length === 1 ? recordTable(data[0])
-            : data.map((rec, i) => `<details><summary>${esc(tr('testRecordN', { n: i + 1 }))}</summary>${recordTable(rec)}</details>`).join('');
+            : `<span class="ok">${icon('check')} ${esc(tr('testOkCount', { count: testResultData.length, plural: testResultData.length > 1 ? 's' : '' }))}</span>`;
+        renderTestResultChunk(true);
     });
 
     // ── Multi-profile Modal ──────────────────────────────────────────────────

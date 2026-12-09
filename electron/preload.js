@@ -24,8 +24,8 @@ contextBridge.exposeInMainWorld('m3Api', {
   getPrograms: () => ipcRenderer.invoke('m3:programs'),
   getTransactions: (minm) => ipcRenderer.invoke('m3:transactions', { minm }),
   getFields: (minm, trnm, trtp) => ipcRenderer.invoke('m3:fields', { minm, trnm, trtp }),
-  executeTransaction: (minm, trnm, params) =>
-    ipcRenderer.invoke('m3:execute', { minm, trnm, params }),
+  executeTransaction: (minm, trnm, params, options) =>
+    ipcRenderer.invoke('m3:execute', { minm, trnm, params, options }),
 
   onOpenConfig: (cb) => subscribe('menu:open-config', cb),
   onImportIonapi: (cb) => subscribe('menu:import-ionapi', cb),

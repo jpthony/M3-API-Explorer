@@ -13,9 +13,12 @@ const {
   clearTokenCache,
   describeEnv,
   validateIdentifier,
+  normalizeMaxRecs,
+  buildExecuteEndpoint,
 } = require('../electron/m3Client');
 const { ConfigStore } = require('../electron/configStore');
 const { DICT, t, normalizeLang } = require('../shared/i18n');
+const { escapeCsvCell, recordsToCsv } = require('../shared/csv');
 
 function startMockServer(handler) {
   return new Promise((resolve) => {
@@ -370,4 +373,51 @@ test('i18n EN and FR dictionaries have identical keys and ConfigStore persists l
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('normalizeMaxRecs and buildExecuteEndpoint append ;maxrecs safely', () => {
+  assert.equal(normalizeMaxRecs(undefined), null);
+  assert.equal(normalizeMaxRecs(''), null);
+  assert.equal(normalizeMaxRecs(null), null);
+  assert.equal(normalizeMaxRecs(0), 0);
+  assert.equal(normalizeMaxRecs('0'), 0);
+  assert.equal(normalizeMaxRecs(500), 500);
+  assert.equal(normalizeMaxRecs('1000'), 1000);
+  assert.equal(normalizeMaxRecs(-1), null);
+  assert.equal(normalizeMaxRecs(12.5), null);
+  assert.equal(normalizeMaxRecs('0;evil=1'), null);
+
+  assert.equal(buildExecuteEndpoint('OIS100MI', 'LstOrderHead'), 'OIS100MI/LstOrderHead');
+  assert.equal(buildExecuteEndpoint('OIS100MI', 'LstOrderHead', { maxrecs: 0 }), 'OIS100MI/LstOrderHead;maxrecs=0');
+  assert.equal(buildExecuteEndpoint('OIS100MI', 'LstOrderHead', { maxrecs: '500' }), 'OIS100MI/LstOrderHead;maxrecs=500');
+  assert.equal(buildExecuteEndpoint('OIS100MI', 'LstOrderHead', { maxrecs: '' }), 'OIS100MI/LstOrderHead');
+  assert.equal(buildExecuteEndpoint('OIS100MI', 'LstOrderHead', { maxrecs: '0;foo=1' }), 'OIS100MI/LstOrderHead');
+  assert.equal(buildExecuteEndpoint('../bad', 'LstOrderHead', { maxrecs: 0 }), null);
+});
+
+test('recordsToCsv serializes list records with proper escaping, BOM, and column union', () => {
+  assert.equal(recordsToCsv([]), '');
+  assert.equal(escapeCsvCell('simple', ','), 'simple');
+  assert.equal(escapeCsvCell('a,b', ','), '"a,b"');
+  assert.equal(escapeCsvCell('a;b', ';'), '"a;b"');
+  assert.equal(escapeCsvCell('say "hi"', ','), '"say ""hi"""');
+  assert.equal(escapeCsvCell('line1\nline2', ','), '"line1\nline2"');
+
+  const rows = [
+    { ORNO: '10001', CUNO: 'CUST;1', NOTE: 'He said "OK"' },
+    { ORNO: '10002', CUNO: 'CUST2', EXTRA: ['A', 'B'] },
+  ];
+
+  const csvFr = recordsToCsv(rows, { delimiter: ';', bom: true });
+  assert.ok(csvFr.startsWith('\uFEFF'));
+  assert.equal(
+    csvFr,
+    '\uFEFFORNO;CUNO;NOTE;EXTRA\r\n10001;"CUST;1";"He said ""OK""";\r\n10002;CUST2;;A, B\r\n'
+  );
+
+  const csvEn = recordsToCsv(rows, { delimiter: ',', bom: false });
+  assert.equal(
+    csvEn,
+    'ORNO,CUNO,NOTE,EXTRA\r\n10001,CUST;1,"He said ""OK""",\r\n10002,CUST2,,"A, B"\r\n'
+  );
 });

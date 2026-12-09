@@ -23,7 +23,7 @@ An **Electron** desktop application to browse **Infor M3** REST APIs (MI program
   - Smart search by program code (`MMS200MI`, `OIS`), English description keywords (`customer order`, `supplier`, `stock`), or direct `PROGRAM_TRANSACTION` syntax (`APS450MI_AddLine`).
   - Real-time filtering for transactions and fields (Input / Output) with 1-click field name copy.
   - Export transaction documentation as **Markdown** (`.md`).
-  - Interactive transaction runner with structured record output.
+  - Interactive transaction runner with structured record output, configurable `maxrecs` limit (including `maxrecs=0`) and **CSV export** for list transactions.
 - **Light & Dark Theme** synced with OS preference or toggled manually (`Ctrl+Shift+T`).
 
 ---

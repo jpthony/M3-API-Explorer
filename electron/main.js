@@ -5,6 +5,7 @@ const path = require('node:path');
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, safeStorage, shell } = require('electron');
 const { ConfigStore } = require('./configStore');
 const {
+  buildExecuteEndpoint,
   callM3,
   clearTokenCache,
   parseIonapi,
@@ -422,7 +423,7 @@ function registerIpcHandlers() {
     });
   });
 
-  ipcMain.handle('m3:execute', (_event, { minm, trnm, params }) => {
+  ipcMain.handle('m3:execute', (_event, { minm, trnm, params, options }) => {
     const pub = configStore.getPublicConfig();
     if (!pub.allowExecute) {
       return {
@@ -433,13 +434,12 @@ function registerIpcHandlers() {
             : 'Execution is disabled for this profile. Enable "Allow transaction execution" in the Connection menu.',
       };
     }
-    const validMinm = validateIdentifier(minm);
-    const validTrnm = validateIdentifier(trnm);
-    if (!validMinm || !validTrnm) {
+    const endpoint = buildExecuteEndpoint(minm, trnm, options);
+    if (!endpoint) {
       return { success: false, error: 'Invalid parameters' };
     }
     const cleanParams = params && typeof params === 'object' && !Array.isArray(params) ? params : {};
-    return runM3(`${validMinm}/${validTrnm}`, cleanParams);
+    return runM3(endpoint, cleanParams);
   });
 }
 

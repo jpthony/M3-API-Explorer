@@ -23,7 +23,7 @@ Application desktop **Electron** permettant d'explorer les API REST **Infor M3**
   - Recherche combinée par code programme (`MMS200MI`, `OIS`), mots-clés de description (`customer order`, `supplier`, `stock`) ou accès direct `PROGRAMME_TRANSACTION` (`APS450MI_AddLine`).
   - Filtrage temps réel des transactions et des champs (Entrée / Sortie), copie en 1 clic des noms de champs.
   - Export de documentation **Markdown** (`.md`) prête à partager.
-  - Exécution interactive des transactions avec affichage structuré des enregistrements retournés.
+  - Exécution interactive des transactions avec affichage structuré, choix de la limite `maxrecs` (dont `maxrecs=0`) et **export CSV** pour les transactions de type liste.
 - **Thème clair / sombre** synchronisé avec le système ou basculable manuellement (`Ctrl+Shift+T`).
 
 ---

@@ -12,6 +12,27 @@ function validateIdentifier(value) {
   return typeof value === 'string' && ID_REGEX.test(value) ? value : null;
 }
 
+function normalizeMaxRecs(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const n = Number(value.trim());
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  }
+  return null;
+}
+
+function buildExecuteEndpoint(minm, trnm, options = {}) {
+  const validMinm = validateIdentifier(minm);
+  const validTrnm = validateIdentifier(trnm);
+  if (!validMinm || !validTrnm) return null;
+  const maxrecs = normalizeMaxRecs(options?.maxrecs);
+  const suffix = maxrecs !== null ? `;maxrecs=${maxrecs}` : '';
+  return `${validMinm}/${validTrnm}${suffix}`;
+}
+
 function parseIonapi(rawText) {
   if (typeof rawText !== 'string' || !rawText.trim()) {
     throw new Error('Le fichier .ionapi est vide.');
@@ -351,6 +372,8 @@ function describeEnv(cfg) {
 module.exports = {
   REQUIRED_IONAPI_KEYS,
   validateIdentifier,
+  normalizeMaxRecs,
+  buildExecuteEndpoint,
   parseIonapi,
   clearTokenCache,
   callM3,
