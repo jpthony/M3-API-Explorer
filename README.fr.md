@@ -2,9 +2,18 @@
 
 [English](README.md) | **Français**
 
+[![Dernière version](https://img.shields.io/github/v/release/jpthony/M3-API-Explorer?style=for-the-badge)](https://github.com/jpthony/M3-API-Explorer/releases/latest)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/jpthony)
 
-Application desktop **Electron** permettant d'explorer les API REST **Infor M3** (programmes MI, transactions, champs d'entrée/sortie), de générer automatiquement leur documentation Markdown et de tester des transactions — aussi bien en **ISO (On-Premise)** qu'en **CloudSuite (ION API)**.
+Application desktop **Electron** permettant d'explorer les API REST **Infor M3** (programmes MI, transactions, champs d'entrée/sortie), de générer automatiquement leur documentation Markdown et de tester des transactions, aussi bien en **ISO (On-Premise)** qu'en **CloudSuite (ION API)**.
+
+![M3 API Explorer : recherche de programmes](docs/screenshots/explorer.png)
+
+---
+
+## Téléchargement
+
+Téléchargez l'installeur Windows (`M3-API-Explorer-Setup-<version>.exe`, ou le ZIP portable) depuis la **[dernière release](https://github.com/jpthony/M3-API-Explorer/releases/latest)**. Une fois installée, l'application vérifie elle-même les mises à jour.
 
 ---
 
@@ -59,6 +68,8 @@ Renseignez :
 
 Cliquez sur **Tester** pour vérifier la connectivité (`MRS001MI/LstPrograms`), puis sur **Enregistrer et activer**.
 
+![Profil de connexion ISO](docs/screenshots/profile-iso.png)
+
 ### 2. Mode Cloud (ION API)
 
 1. Dans **Infor OS → ION API → Authorized Apps**, créez ou ouvrez une application de type **Backend Service** puis téléchargez les identifiants (fichier `.ionapi`).
@@ -67,6 +78,8 @@ Cliquez sur **Tester** pour vérifier la connectivité (`MRS001MI/LstPrograms`),
    - cliquez sur la zone (ou utilisez **Fichier → Importer un fichier .ionapi…** / `Ctrl+O`).
 3. L'application valide automatiquement la présence des champs requis (`ti`, `iu`, `pu`, `ot`, `ci`, `cs`, `saak`, `sask`) et affiche le résumé (Tenant, Application, URL ION).
 4. Cliquez sur **Tester** puis **Enregistrer et activer**.
+
+![Profil de connexion Cloud (ION API)](docs/screenshots/profile-cloud.png)
 
 > **Sécurité :** l'option *Autoriser l'exécution des transactions* est désactivée par défaut sur chaque nouveau profil. Il est recommandé de ne l'activer que sur les environnements hors production (`DEV`, `TRN`, `TST`).
 

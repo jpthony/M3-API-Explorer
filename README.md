@@ -2,9 +2,18 @@
 
 **English** | [Français](README.fr.md)
 
+[![Latest release](https://img.shields.io/github/v/release/jpthony/M3-API-Explorer?style=for-the-badge)](https://github.com/jpthony/M3-API-Explorer/releases/latest)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/jpthony)
 
-An **Electron** desktop application to browse **Infor M3** REST APIs (MI programs, transactions, input/output fields), generate Markdown documentation, and test transactions — supporting both **On-Premise ISO** and **Infor CloudSuite (ION API)**.
+An **Electron** desktop application to browse **Infor M3** REST APIs (MI programs, transactions, input/output fields), generate Markdown documentation, and test transactions, supporting both **On-Premise ISO** and **Infor CloudSuite (ION API)**.
+
+![M3 API Explorer: program search](docs/screenshots/explorer.png)
+
+---
+
+## Download
+
+Get the Windows installer (`M3-API-Explorer-Setup-<version>.exe`, or the portable ZIP) from the **[latest release](https://github.com/jpthony/M3-API-Explorer/releases/latest)**. Once installed, the app checks for updates on its own.
 
 ---
 
@@ -57,6 +66,8 @@ Open the profile manager via the **Connections** button, **Connection → Manage
 
 Click **Test** to verify connectivity (`MRS001MI/LstPrograms`), then **Save & activate**.
 
+![ISO connection profile](docs/screenshots/profile-iso.png)
+
 ### 2. CloudSuite (ION API)
 
 1. In **Infor OS → ION API → Authorized Apps**, create or open an app of type **Backend Service** and download the `.ionapi` credentials file.
@@ -65,6 +76,8 @@ Click **Test** to verify connectivity (`MRS001MI/LstPrograms`), then **Save & ac
    - click the dropzone (or use **File → Import .ionapi file…** / `Ctrl+O`).
 3. Required keys (`ti`, `iu`, `pu`, `ot`, `ci`, `cs`, `saak`, `sask`) are validated automatically and the tenant summary is displayed.
 4. Click **Test**, then **Save & activate**.
+
+![Cloud (ION API) connection profile](docs/screenshots/profile-cloud.png)
 
 > **Safety tip:** *Allow transaction execution* is disabled by default for every new profile. Keep it off for `PRD` environments.
 
